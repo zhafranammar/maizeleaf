@@ -1,0 +1,25 @@
+{
+  "models": [
+    "simple_cnn",
+    "alexnet",
+    "vgg16",
+    "efficientnet_b0"
+  ],
+  "deployment_model": "EfficientNet-B0",
+  "pooling": "native architecture",
+  "loss": "CrossEntropy",
+  "seed": 42,
+  "batch_size": 16,
+  "epochs": 15,
+  "patience": 5,
+  "lr": 0.0003,
+  "classes": [
+    "Blight",
+    "Common_Rust",
+    "Gray_Leaf_Spot",
+    "Healthy"
+  ],
+  "device": "cuda",
+  "torch_version": "2.11.0+cu130",
+  "test_status": "previously inspected exploratory holdout"
+}

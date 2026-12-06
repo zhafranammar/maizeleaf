@@ -1,0 +1,434 @@
+{% extends "base.html" %}
+
+{% block title %}MaizeVision · Performa Model &amp; Evaluasi Riset{% endblock %}
+
+{% block content %}
+<!-- Header Halaman -->
+<section class="mb-6 pb-6 mv-hero-border">
+  <p class="kicker-label mb-1.5">Evaluasi Eksperimen · {{ config.deployment_model }}</p>
+  <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight mv-hero-title">Performa Model &amp; Analisis Riset</h1>
+      <p class="mt-2 text-sm sm:text-base mv-hero-sub max-w-3xl">
+        Evaluasi komparatif empat arsitektur CNN pada citra daun jagung.
+        Model terpasang (<span class="mv-hero-highlight">{{ model_meta.architecture }}</span>) dipilih berdasarkan
+        <span class="mv-hero-highlight">{{ model_meta.selection_metric }}</span>.
+      </p>
+    </div>
+    <a href="{{ url_for('index') }}"
+       class="inline-flex items-center gap-1.5 text-sm font-medium mv-hero-link transition-colors shrink-0">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i>
+      <span>Kembali ke Deteksi</span>
+    </a>
+  </div>
+</section>
+
+<!-- Banner Keterbatasan Metodologi -->
+<section class="mb-8 mv-banner-maize rounded-md p-4 sm:p-5">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm text-slate-700">
+    <div class="flex items-start gap-2.5">
+      <i data-lucide="flask-conical" class="w-4 h-4 text-[#14532D] shrink-0 mt-0.5"></i>
+      <div>
+        <p class="font-semibold text-[#14532D]">Keterbatasan Holdout Eksploratif</p>
+        <p class="mt-0.5 leading-relaxed">
+          Metrik evaluasi mencerminkan status <span class="font-medium text-slate-900">{{ model_meta.test_status }}</span>
+          ({{ total_holdout }} sampel pada 4 kelas). Hasil belum divalidasi pada kohort lapangan eksternal yang terpisah.
+        </p>
+      </div>
+    </div>
+    <div class="flex items-start gap-2.5">
+      <i data-lucide="cpu" class="w-4 h-4 text-[#14532D] shrink-0 mt-0.5"></i>
+      <div>
+        <p class="font-semibold text-[#14532D]">Konteks Latensi Lingkungan Riset</p>
+        <p class="mt-0.5 leading-relaxed">
+          Latensi inferensi yang dilaporkan (<span class="tabular-nums font-medium">latency_ms</span>) diukur di lingkungan pelatihan riset
+          (<span class="font-mono text-xs">{{ config.device }}</span>, PyTorch <span class="font-mono text-xs">{{ config.torch_version }}</span>),
+          bukan di server CPU Flask ONNX Runtime ini.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Kartu Ringkasan KPI Model Terpasang -->
+<section class="mb-8">
+  <div class="flex items-center justify-between mb-3">
+    <h2 class="text-sm font-semibold uppercase tracking-wider mv-section-title-on-green">Ringkasan Model Terpasang · {{ selected_metrics.model }}</h2>
+    <span class="text-xs mv-muted-on-green">Epoch Terbaik {{ selected_metrics.best_epoch }} / {{ config.epochs }}</span>
+  </div>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="scientific-card p-4">
+      <p class="text-xs font-medium text-slate-500">Akurasi Uji</p>
+      <p class="mt-1.5 text-2xl font-semibold text-[#14532D] tabular-nums">{{ "%.2f"|format(selected_metrics.accuracy * 100) }}%</p>
+      <p class="mt-1 text-xs text-slate-500 tabular-nums">{{ total_holdout - misclassified_count }} / {{ total_holdout }} holdout tepat</p>
+    </div>
+    <div class="scientific-card p-4">
+      <p class="text-xs font-medium text-slate-500">Macro F1 Uji</p>
+      <p class="mt-1.5 text-2xl font-semibold text-[#14532D] tabular-nums">{{ "%.4f"|format(selected_metrics.f1) }}</p>
+      <p class="mt-1 text-xs text-slate-500 tabular-nums">{{ "%.2f"|format(selected_metrics.f1 * 100) }}% rata-rata antar kelas</p>
+    </div>
+    <div class="scientific-card p-4">
+      <p class="text-xs font-medium text-slate-500">Macro F1 Validasi</p>
+      <p class="mt-1.5 text-2xl font-semibold text-[#15803D] tabular-nums">{{ "%.4f"|format(selected_metrics.val_f1) }}</p>
+      <p class="mt-1 text-xs text-slate-500">Metrik pemilihan checkpoint</p>
+    </div>
+    <div class="scientific-card p-4">
+      <p class="text-xs font-medium text-slate-500">Jumlah Parameter</p>
+      <p class="mt-1.5 text-2xl font-semibold text-[#14532D] tabular-nums">{{ "{:,}".format(selected_metrics.parameters) }}</p>
+      <p class="mt-1 text-xs text-slate-500 tabular-nums">{{ "%.2f"|format(selected_metrics.parameters / 1000000) }}M parameter terlatih</p>
+    </div>
+  </div>
+</section>
+
+<!-- Tabel Perbandingan Arsitektur -->
+<section class="mb-8">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+    <h2 class="text-sm font-semibold uppercase tracking-wider mv-section-title-on-green">Perbandingan Benchmark Arsitektur</h2>
+    <span class="text-xs mv-muted-on-green">Sumber: <span class="font-mono">research/metrics.csv</span></span>
+  </div>
+  <div class="scientific-card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs sm:text-sm">
+        <thead>
+          <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider">
+            <th class="py-3 px-4 font-semibold">Model</th>
+            <th class="py-3 px-3 font-semibold text-right">Akurasi</th>
+            <th class="py-3 px-3 font-semibold text-right">Presisi</th>
+            <th class="py-3 px-3 font-semibold text-right">Recall</th>
+            <th class="py-3 px-3 font-semibold text-right">Macro F1</th>
+            <th class="py-3 px-3 font-semibold text-right">Val F1</th>
+            <th class="py-3 px-3 font-semibold text-right">Parameter</th>
+            <th class="py-3 px-3 font-semibold text-right">Latensi (ms)*</th>
+            <th class="py-3 px-4 font-semibold text-right">Waktu Latih (d)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 tabular-nums">
+          {% for row in models_metrics %}
+          {% set is_selected = row.model == selected_metrics.model %}
+          <tr class="{% if is_selected %}mv-row-highlight font-medium text-[#14532D]{% else %}hover:bg-slate-50/70 text-slate-700{% endif %}">
+            <td class="py-3 px-4 whitespace-nowrap">
+              <div class="flex items-center gap-2">
+                <span class="{% if is_selected %}font-semibold text-[#14532D]{% else %}font-medium text-slate-900{% endif %}">{{ row.model }}</span>
+                {% if is_selected %}
+                <span class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded mv-badge-gold">Terpasang</span>
+                {% endif %}
+              </div>
+            </td>
+            <td class="py-3 px-3 text-right">{{ "%.2f"|format(row.accuracy * 100) }}%</td>
+            <td class="py-3 px-3 text-right">{{ "%.4f"|format(row.precision) }}</td>
+            <td class="py-3 px-3 text-right">{{ "%.4f"|format(row.recall) }}</td>
+            <td class="py-3 px-3 text-right">{{ "%.4f"|format(row.f1) }}</td>
+            <td class="py-3 px-3 text-right">{{ "%.4f"|format(row.val_f1) }}</td>
+            <td class="py-3 px-3 text-right">{{ "{:,}".format(row.parameters) }}</td>
+            <td class="py-3 px-3 text-right">{{ "%.2f"|format(row.latency_ms) }}</td>
+            <td class="py-3 px-4 text-right">{{ "%.1f"|format(row.training_seconds) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">
+      *Latensi riset diukur pada <span class="font-mono">{{ config.device }}</span> ({{ config.torch_version }}), bukan pada server CPU Flask yang berjalan saat ini.
+    </div>
+  </div>
+</section>
+
+<!-- Grafik Interaktif Chart.js -->
+<section class="mb-10">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+    <h2 class="text-sm font-semibold uppercase tracking-wider mv-section-title-on-green">Grafik Interaktif Performa &amp; Dataset</h2>
+    <span class="text-xs mv-muted-on-green">Dirender di browser dengan Chart.js dari data CSV riset</span>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    <div class="scientific-card p-4 sm:p-5">
+      <h3 class="text-sm font-semibold text-[#14532D] mb-1">Akurasi Uji &amp; Macro F1 (%)</h3>
+      <p class="text-xs text-slate-500 mb-4">Performa klasifikasi holdout pada seluruh empat model yang diuji</p>
+      <div class="h-64">
+        <canvas id="chart-accuracy-f1" aria-label="Grafik perbandingan Akurasi Uji dan Macro F1"></canvas>
+      </div>
+    </div>
+
+    <div class="scientific-card p-4 sm:p-5">
+      <h3 class="text-sm font-semibold text-[#14532D] mb-1">Jumlah Parameter (Juta)</h3>
+      <p class="text-xs text-slate-500 mb-4">EfficientNet-B0 meraih akurasi tertinggi dengan 4,01M dibanding VGG16 sebesar 134,28M parameter</p>
+      <div class="h-64">
+        <canvas id="chart-parameters" aria-label="Grafik perbandingan jumlah parameter model"></canvas>
+      </div>
+    </div>
+
+    <div class="scientific-card p-4 sm:p-5">
+      <h3 class="text-sm font-semibold text-[#14532D] mb-1">Latensi Riset (ms) &amp; Durasi Pelatihan (detik)</h3>
+      <p class="text-xs text-slate-500 mb-4">Latensi inferensi (lingkungan CUDA riset) beserta total durasi pelatihan</p>
+      <div class="h-64">
+        <canvas id="chart-latency-training" aria-label="Grafik latensi riset dan durasi pelatihan"></canvas>
+      </div>
+    </div>
+
+    <div class="scientific-card p-4 sm:p-5">
+      <h3 class="text-sm font-semibold text-[#14532D] mb-1">Distribusi Dataset Holdout (n = {{ total_holdout }})</h3>
+      <p class="text-xs text-slate-500 mb-4">Jumlah sampel per kelas dari laporan klasifikasi; Gray Leaf Spot paling sedikit ({{ class_report_classes[2].support_int if class_report_classes|length > 2 else '86' }})</p>
+      <div class="h-64">
+        <canvas id="chart-distribution" aria-label="Grafik distribusi kelas dataset holdout"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Laporan Klasifikasi & Konfigurasi Eksperimen -->
+<section class="mb-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+  <div class="lg:col-span-7 scientific-card overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-[#14532D]">Laporan Klasifikasi per Kelas</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Evaluasi holdout EfficientNet-B0 (<span class="font-mono">efficientnet_b0_classification_report.csv</span>)</p>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs sm:text-sm">
+        <thead>
+          <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider">
+            <th class="py-2.5 px-4 font-semibold">Kelas / Agregat</th>
+            <th class="py-2.5 px-3 font-semibold text-right">Presisi</th>
+            <th class="py-2.5 px-3 font-semibold text-right">Recall</th>
+            <th class="py-2.5 px-3 font-semibold text-right">F1-Score</th>
+            <th class="py-2.5 px-4 font-semibold text-right">Sampel</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 tabular-nums">
+          {% for row in class_report_classes %}
+          <tr class="hover:bg-slate-50/70">
+            <td class="py-2.5 px-4 font-medium text-slate-900">{{ row.label }}</td>
+            <td class="py-2.5 px-3 text-right text-slate-700">{{ "%.4f"|format(row.precision) }}</td>
+            <td class="py-2.5 px-3 text-right text-slate-700">{{ "%.4f"|format(row.recall) }}</td>
+            <td class="py-2.5 px-3 text-right font-medium text-[#14532D]">{{ "%.4f"|format(row.f1_score) }}</td>
+            <td class="py-2.5 px-4 text-right text-slate-600">{{ row.support_int }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tbody class="divide-y divide-slate-200 border-t-2 border-slate-300 bg-slate-50/60 tabular-nums text-xs sm:text-sm">
+          {% for row in class_report_summary %}
+          <tr>
+            <td class="py-2.5 px-4 font-semibold text-[#14532D]">{{ row.label }}</td>
+            <td class="py-2.5 px-3 text-right text-slate-700">{{ "%.4f"|format(row.precision) }}</td>
+            <td class="py-2.5 px-3 text-right text-slate-700">{{ "%.4f"|format(row.recall) }}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-[#14532D]">{{ "%.4f"|format(row.f1_score) }}</td>
+            <td class="py-2.5 px-4 text-right text-slate-600">
+              {% if row.label == 'accuracy' %}{{ total_holdout }}{% else %}{{ row.support | int }}{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="lg:col-span-5 scientific-card p-5">
+    <h2 class="text-sm font-semibold uppercase tracking-wider text-[#14532D]">Konfigurasi Eksperimen</h2>
+    <p class="text-xs text-slate-500 mt-0.5 mb-4">Dibaca dari <span class="font-mono">research/config.json</span> dan <span class="font-mono">metadata.json</span></p>
+    <dl class="divide-y divide-slate-200 text-xs sm:text-sm">
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Arsitektur Terpasang</dt>
+        <dd class="font-medium text-[#14532D]">{{ config.deployment_model }}</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Resolusi Input</dt>
+        <dd class="font-medium text-slate-800 tabular-nums">{{ model_meta.input_size[0] }} × {{ model_meta.input_size[1] }} ({{ model_meta.color_mode }})</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Metrik Seleksi</dt>
+        <dd class="font-medium text-slate-800">{{ model_meta.selection_metric }}</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Fungsi Loss</dt>
+        <dd class="font-medium text-slate-800">{{ config.loss }}</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">LR Optimizer / Batch Size</dt>
+        <dd class="font-medium text-slate-800 tabular-nums">{{ config.lr }} / {{ config.batch_size }}</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Maks Epoch / Patience</dt>
+        <dd class="font-medium text-slate-800 tabular-nums">{{ config.epochs }} / {{ config.patience }}</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Random Seed</dt>
+        <dd class="font-medium text-slate-800 tabular-nums">{{ config.seed }}</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Perangkat Pelatihan</dt>
+        <dd class="font-mono text-xs text-slate-800">{{ config.device }} ({{ config.torch_version }})</dd>
+      </div>
+      <div class="py-2 flex justify-between gap-4">
+        <dt class="text-slate-500">Status Holdout</dt>
+        <dd class="font-medium text-slate-800 text-right">{{ config.test_status }}</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<!-- Artefak Visualisasi Riset -->
+<section class="space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <div>
+      <h2 class="text-sm font-semibold uppercase tracking-wider mv-section-title-on-green">Artefak Visualisasi Riset</h2>
+      <p class="text-xs mv-muted-on-green mt-0.5">Gambar statis hasil notebook pelatihan dan evaluasi. Klik gambar mana saja untuk memperbesar.</p>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Confusion Matrix -->
+    <figure class="scientific-card p-4 sm:p-5 flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-semibold text-[#14532D]">Confusion Matrix (EfficientNet-B0)</h3>
+        <span class="text-xs text-slate-500 tabular-nums">n = {{ total_holdout }}</span>
+      </div>
+      <button type="button" class="figure-zoom-btn block w-full bg-white border border-slate-200 rounded overflow-hidden hover:border-[#15803D] transition-colors"
+              data-src="{{ url_for('research_asset', filename='efficientnet_b0_confusion.png') }}"
+              data-caption="Confusion matrix holdout EfficientNet-B0 pada 628 sampel uji.">
+        <img src="{{ url_for('research_asset', filename='efficientnet_b0_confusion.png') }}"
+             alt="Confusion Matrix EfficientNet-B0"
+             class="w-full h-auto object-contain">
+      </button>
+      <figcaption class="mt-3 text-xs text-slate-600 leading-relaxed">
+        Kelas Healthy (174/174) dan Common Rust (193/196) terpisah hampir sempurna; kesalahan terbanyak terjadi antara Gray Leaf Spot dan Blight (13 Gray Leaf Spot terprediksi sebagai Blight, 7 Blight terprediksi sebagai Gray Leaf Spot).
+      </figcaption>
+    </figure>
+
+    <!-- Learning Curves -->
+    <figure class="scientific-card p-4 sm:p-5 flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-semibold text-[#14532D]">Kurva Pelatihan &amp; Validasi</h3>
+        <span class="text-xs text-slate-500">Epoch Terbaik: {{ selected_metrics.best_epoch }}</span>
+      </div>
+      <button type="button" class="figure-zoom-btn block w-full bg-white border border-slate-200 rounded overflow-hidden hover:border-[#15803D] transition-colors"
+              data-src="{{ url_for('research_asset', filename='efficientnet_b0_curves.png') }}"
+              data-caption="Cross-entropy loss dan macro F1 EfficientNet-B0 sepanjang epoch pelatihan (terbaik epoch 9).">
+        <img src="{{ url_for('research_asset', filename='efficientnet_b0_curves.png') }}"
+             alt="Kurva Pembelajaran EfficientNet-B0"
+             class="w-full h-auto object-contain">
+      </button>
+      <figcaption class="mt-3 text-xs text-slate-600 leading-relaxed">
+        Lintasan cross-entropy loss dan macro F1 selama 14 epoch sebelum early stopping (patience {{ config.patience }}). Garis putus-putus vertikal menandai epoch {{ selected_metrics.best_epoch }} saat macro F1 validasi puncak ({{ "%.4f"|format(selected_metrics.val_f1) }}) tercapai.
+      </figcaption>
+    </figure>
+
+    <!-- Per-Class F1 -->
+    <figure class="scientific-card p-4 sm:p-5 flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-semibold text-[#14532D]">Perbandingan F1 per Kelas</h3>
+        <span class="text-xs text-slate-500">4 Arsitektur</span>
+      </div>
+      <button type="button" class="figure-zoom-btn block w-full bg-white border border-slate-200 rounded overflow-hidden hover:border-[#15803D] transition-colors"
+              data-src="{{ url_for('research_asset', filename='per_class_f1.png') }}"
+              data-caption="Perbandingan F1 per kelas antara Simple CNN, AlexNet, VGG16, dan EfficientNet-B0.">
+        <img src="{{ url_for('research_asset', filename='per_class_f1.png') }}"
+             alt="Perbandingan F1 per Kelas"
+             class="w-full h-auto object-contain">
+      </button>
+      <figcaption class="mt-3 text-xs text-slate-600 leading-relaxed">
+        EfficientNet-B0 konsisten unggul atau setara dengan CNN baseline pada setiap kelas, termasuk kelas minoritas Gray Leaf Spot (F1: 0,8795).
+      </figcaption>
+    </figure>
+
+    <!-- Dataset Sample Images -->
+    <figure class="scientific-card p-4 sm:p-5 flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-semibold text-[#14532D]">Sampel Representatif Dataset</h3>
+        <span class="text-xs text-slate-500">4 Kelas × 4 Contoh</span>
+      </div>
+      <button type="button" class="figure-zoom-btn block w-full bg-white border border-slate-200 rounded overflow-hidden hover:border-[#15803D] transition-colors"
+              data-src="{{ url_for('research_asset', filename='samples.png') }}"
+              data-caption="Contoh foto daun jagung dari kelas Blight, Common_Rust, Gray_Leaf_Spot, dan Healthy.">
+        <img src="{{ url_for('research_asset', filename='samples.png') }}"
+             alt="Sampel Gambar Dataset"
+             class="w-full h-auto object-contain">
+      </button>
+      <figcaption class="mt-3 text-xs text-slate-600 leading-relaxed">
+        Gambar representatif dengan variasi latar belakang (tanah kebun, kain abu-abu netral, latar hitam termasking pada Common Rust) yang menjadi catatan kehati-hatian terhadap pergeseran domain.
+      </figcaption>
+    </figure>
+
+    <!-- Grad-CAM (Pemberitahuan Offline Eksplisit) -->
+    <figure class="scientific-card p-4 sm:p-5 flex flex-col border-[#15803D]/35">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-sm font-semibold text-[#14532D]">Peta Aktivasi Grad-CAM</h3>
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded mv-badge-gold">
+          Visualisasi Riset Offline · Bukan Inferensi Langsung
+        </span>
+      </div>
+      <button type="button" class="figure-zoom-btn block w-full bg-white border border-slate-200 rounded overflow-hidden hover:border-[#15803D] transition-colors"
+              data-src="{{ url_for('research_asset', filename='gradcam.png') }}"
+              data-caption="Visualisasi riset Grad-CAM offline (tidak dihitung langsung saat inferensi ONNX).">
+        <img src="{{ url_for('research_asset', filename='gradcam.png') }}"
+             alt="Visualisasi Riset Grad-CAM Offline"
+             class="w-full h-auto object-contain">
+      </button>
+      <figcaption class="mt-3 text-xs text-slate-600 leading-relaxed">
+        <strong class="text-[#14532D]">Gambar statis offline:</strong> Dihasilkan saat inspeksi model PyTorch, bukan dihitung secara langsung oleh server ONNX ini. Menyoroti lokasi lesi pada Blight dan Gray Leaf Spot, sekaligus menunjukkan sensitivitas latar belakang pada citra Common Rust bermasker.
+      </figcaption>
+    </figure>
+
+    <!-- Error Analysis -->
+    <figure class="scientific-card p-4 sm:p-5 flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-semibold text-[#14532D]">Analisis Kesalahan Holdout</h3>
+        <span class="text-xs text-slate-500 tabular-nums">{{ misclassified_count }} salah klasifikasi / {{ total_holdout }}</span>
+      </div>
+      <button type="button" class="figure-zoom-btn block w-full bg-white border border-slate-200 rounded overflow-hidden hover:border-[#15803D] transition-colors"
+              data-src="{{ url_for('research_asset', filename='errors.png') }}"
+              data-caption="Contoh sampel holdout yang salah diklasifikasikan akibat kemiripan visual antara Blight dan Gray Leaf Spot.">
+        <img src="{{ url_for('research_asset', filename='errors.png') }}"
+             alt="Analisis Kesalahan Holdout"
+             class="w-full h-auto object-contain">
+      </button>
+      <figcaption class="mt-3 text-xs text-slate-600 leading-relaxed">
+        Contoh kesalahan klasifikasi dari {{ total_holdout }} gambar uji holdout. Kemiripan visual antara lesi nekrotik memanjang pada Blight dan lesi menyatu pada Gray Leaf Spot menyumbang sebagian besar kesalahan.
+      </figcaption>
+    </figure>
+  </div>
+
+  <!-- Plot Ringkasan Benchmark Riset -->
+  <figure class="scientific-card p-4 sm:p-5">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-sm font-semibold text-[#14532D]">Plot Ringkasan Benchmark Riset</h3>
+      <span class="text-xs text-slate-500 font-mono">comparison.png</span>
+    </div>
+    <button type="button" class="figure-zoom-btn block w-full bg-white border border-slate-200 rounded overflow-hidden hover:border-[#15803D] transition-colors"
+            data-src="{{ url_for('research_asset', filename='comparison.png') }}"
+            data-caption="Plot ringkasan riset asli yang membandingkan performa uji, jumlah parameter, dan latensi riset.">
+      <img src="{{ url_for('research_asset', filename='comparison.png') }}"
+           alt="Ringkasan Perbandingan Riset"
+           class="w-full h-auto object-contain">
+    </button>
+  </figure>
+</section>
+
+<!-- Modal Lightbox Gambar -->
+<div id="figure-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 p-4 sm:p-6 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="figure-modal-caption">
+  <div class="bg-white rounded-md border border-slate-200 max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-4">
+      <p id="figure-modal-caption" class="text-xs sm:text-sm font-medium text-[#14532D]"></p>
+      <button type="button" id="figure-modal-close" class="p-1.5 rounded text-slate-500 hover:text-[#14532D] hover:bg-slate-100" aria-label="Tutup perbesaran gambar">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <div class="p-4 overflow-auto bg-slate-50 flex items-center justify-center">
+      <img id="figure-modal-img" alt="Gambar riset diperbesar" class="max-h-[78vh] w-auto object-contain">
+    </div>
+  </div>
+</div>
+
+<script id="performance-chart-data" type="application/json">
+{{
+  {
+    "models": models_metrics,
+    "classes": class_report_classes
+  } | tojson
+}}
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/performance.js') }}"></script>
+{% endblock %}

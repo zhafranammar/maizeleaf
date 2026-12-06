@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #14532d;
+    background-color: #14532d;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply text-slate-900 min-h-screen flex flex-col;
+    background: linear-gradient(170deg, #0f3f24 0%, #14532d 48%, #166534 100%);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.scientific-card {
+  @apply rounded-md shadow-sm;
+  background-color: #f0fdf4;
+  border: 1px solid rgba(134, 239, 172, 0.75);
+}
+
+.kicker-label {
+  @apply text-xs font-semibold uppercase tracking-wider;
+  color: #fde047;
+}
+
+.heatmap-colorbar {
+  background: linear-gradient(90deg, rgba(34, 197, 94, 0.25) 0%, #facc15 35%, #f97316 70%, #dc2626 100%);
+}
